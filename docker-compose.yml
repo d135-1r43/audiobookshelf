@@ -1,0 +1,43 @@
+# Audiobookshelf as a Portainer stack. Point a Git stack at this file (or
+# paste it into Stacks → Add stack → Web editor) and set the variables from
+# stack.env.example under "Environment variables".
+#
+# The server joins the external nginx-proxy-manager network and publishes no
+# host ports. In Nginx Proxy Manager, point the public host at
+# audiobookshelf:80 and turn on "Websockets Support"; the apps need it.
+# Create the network once before deploying:
+#   docker network create nginx-proxy-manager
+#
+# Audiobookshelf keeps its library in SQLite (/config/absdatabase.sqlite);
+# its built-in backups (Settings → Backups) land in the metadata volume.
+services:
+  audiobookshelf:
+    container_name: audiobookshelf
+    image: ghcr.io/advplyr/audiobookshelf:${ABS_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      # Library database and settings.
+      - config:/config
+      # Covers, cache, logs, downloaded podcast metadata and backups.
+      - metadata:/metadata
+      # Media from the host. Add more mounts for more libraries.
+      - ${AUDIOBOOKS_PATH:?set AUDIOBOOKS_PATH}:/audiobooks
+      - ${PODCASTS_PATH:?set PODCASTS_PATH}:/podcasts
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/healthcheck || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    networks:
+      - nginx-proxy-manager
+
+volumes:
+  config:
+  metadata:
+
+networks:
+  nginx-proxy-manager:
+    external: true
